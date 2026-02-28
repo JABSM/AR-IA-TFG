@@ -1,0 +1,32 @@
+# Entorno virtual Python
+tfg_env/
+
+# Dependencias Node.js
+node_modules/
+
+# Archivos de sistema Windows
+Thumbs.db
+Desktop.ini
+
+# Variables de entorno y claves
+.env
+.env.local
+
+# Caché Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Logs
+*.log
+
+# Archivos temporales
+*.tmp
+*.temp
+
+# Modelos grandes para gestionar aparte
+models/training/runs/
+dataset/raw/
+
+# VS Code
+.vscode/
