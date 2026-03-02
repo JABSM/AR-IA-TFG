@@ -40,7 +40,7 @@ async function init() {
 
   if (cameraOK) {
     loadingScreen.style.display = 'none'
-    document.getElementById('detection-info').textContent = '🔍 Sistema listo'
+    document.getElementById('detection-info').textContent = '✅ Sistema listo'
     fpsMonitor.start()
     console.log('AR-IA System iniciado correctamente')
   }

@@ -340,6 +340,7 @@
         <button class="tab" onclick="showTab('add-component', this)">➕ Nuevo componente</button>
         <button class="tab" onclick="showTab('add-procedure', this)">➕ Nuevo procedimiento</button>
         <button class="tab" onclick="showTab('add-model', this)">➕ Nuevo modelo 3D</button>
+        <button class="tab" onclick="showTab('backup', this)">🔄 Backup</button>
       </div>
 
       <!-- TAB: Lista componentes -->
@@ -542,6 +543,76 @@
         </div>
       </div>
 
+      <!-- TAB: Backup -->
+      <div id="tab-backup" class="tab-content">
+
+        <!-- Exportar -->
+        <div class="card">
+          <h2>📤 Exportar base de datos</h2>
+          <p style="color:#aaa;font-size:0.9rem;margin-bottom:1.2rem">
+            Genera un archivo <strong style="color:#00d4ff">backup.json</strong> con todos los componentes,
+            procedimientos y modelos 3D. Úsalo para migrar la base de datos a otro dispositivo.
+          </p>
+          <div id="export-summary" style="
+            background:#0f0f1a;border:1px solid #2a2a4a;border-radius:6px;
+            padding:1rem;margin-bottom:1.2rem;font-size:0.85rem;color:#aaa;
+            display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;text-align:center">
+            <div><div id="exp-components" style="font-size:1.5rem;color:#00d4ff;font-weight:700">-</div><div>Componentes</div></div>
+            <div><div id="exp-procedures" style="font-size:1.5rem;color:#00d4ff;font-weight:700">-</div><div>Procedimientos</div></div>
+            <div><div id="exp-models" style="font-size:1.5rem;color:#00d4ff;font-weight:700">-</div><div>Modelos 3D</div></div>
+          </div>
+          <div class="btn-row" style="justify-content:flex-start">
+            <button class="btn btn-primary" onclick="exportDatabase()">📥 Descargar backup.json</button>
+          </div>
+        </div>
+
+        <!-- Importar -->
+        <div class="card">
+          <h2>📥 Importar base de datos</h2>
+          <p style="color:#aaa;font-size:0.9rem;margin-bottom:1.2rem">
+            Carga un archivo <strong style="color:#00d4ff">backup.json</strong> generado previamente.
+            Puedes elegir si reemplazar todos los datos existentes o añadir los nuevos conservando los actuales.
+          </p>
+          <div class="form-grid">
+            <div class="form-group full">
+              <label>Archivo de backup</label>
+              <input type="file" id="import-file" accept=".json" />
+              <span class="file-hint">Solo archivos .json generados por este panel</span>
+            </div>
+            <div class="form-group full">
+              <label>Modo de importación</label>
+              <select id="import-mode">
+                <option value="merge">Añadir a los datos existentes (merge)</option>
+                <option value="replace">Reemplazar todos los datos (reset)</option>
+              </select>
+            </div>
+          </div>
+          <div id="import-preview" style="display:none;
+            background:#0f0f1a;border:1px solid #2a2a4a;border-radius:6px;
+            padding:1rem;margin-top:1rem;font-size:0.85rem">
+            <div style="color:#00d4ff;font-weight:600;margin-bottom:0.5rem">Vista previa del archivo:</div>
+            <div id="import-preview-content" style="color:#aaa"></div>
+          </div>
+          <div class="btn-row" style="justify-content:flex-start;margin-top:1.2rem">
+            <button class="btn btn-secondary" onclick="previewImport()">👁️ Vista previa</button>
+            <button class="btn btn-primary" onclick="importDatabase()">📤 Importar datos</button>
+          </div>
+        </div>
+
+        <!-- Resetear -->
+        <div class="card" style="border-color:#ff444433">
+          <h2 style="color:#ff4444">⚠️ Borrado DB</h2>
+          <p style="color:#aaa;font-size:0.9rem;margin-bottom:1.2rem">
+            Elimina todos los datos de la base de datos. Esta acción no se puede deshacer.
+            Haz un backup antes de continuar.
+          </p>
+          <div class="btn-row" style="justify-content:flex-start">
+            <button class="btn btn-danger" onclick="resetDatabase()">🗑️ Borrar toda la base de datos</button>
+          </div>
+        </div>
+
+      </div>
+
     </div>
 
     <div id="toast"></div>
@@ -565,6 +636,10 @@
       window.deleteModel = deleteModel
       window.clearModelForm = clearModelForm
       window.removeStep = removeStep
+      window.exportDatabase = exportDatabase
+      window.importDatabase = importDatabase
+      window.previewImport = previewImport
+      window.resetDatabase = resetDatabase
 
       async function start() {
         await db.init()
@@ -587,6 +662,7 @@
         if (name === 'models') loadModels()
         if (name === 'procedures') loadProcedures()
         if (name === 'components') loadComponents()
+        if (name === 'backup') loadBackupStats()
       }
 
       // --- STATS ---
@@ -885,6 +961,173 @@
         toast.style.background = color
         toast.classList.add('show')
         setTimeout(() => toast.classList.remove('show'), 3000)
+      }
+
+      // --- BACKUP: EXPORTAR ---
+      async function exportDatabase() {
+        const components = await db.getAllComponents()
+        const procedures = await db._getAll('procedures')
+        const models = await db._getAll('models3D')
+
+        // Convertir blobs de modelos 3D a base64
+        const modelsExport = await Promise.all(models.map(async (m) => {
+          let blobBase64 = null
+          if (m.blob) {
+            const buffer = await m.blob.arrayBuffer()
+            const bytes = new Uint8Array(buffer)
+            let binary = ''
+            bytes.forEach(b => binary += String.fromCharCode(b))
+            blobBase64 = btoa(binary)
+          }
+          return { ...m, blob: blobBase64 }
+        }))
+
+        const backup = {
+          version: '1.0',
+          date: new Date().toISOString(),
+          vehicle: 'Peugeot 5008 Allure 2012 - 1.6 HDi 112cv',
+          data: { components, procedures, models: modelsExport }
+        }
+
+        const json = JSON.stringify(backup, null, 2)
+        const blob = new Blob([json], { type: 'application/json' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `AR-IA-backup-${new Date().toISOString().slice(0,10)}.json`
+        a.click()
+        URL.revokeObjectURL(url)
+
+        showToast(`✅ Backup descargado: ${components.length} componentes, ${procedures.length} procedimientos, ${models.length} modelos`)
+      }
+
+      // --- BACKUP: PREVIEW ---
+      async function previewImport() {
+        const fileInput = document.getElementById('import-file')
+        if (!fileInput.files[0]) {
+          showToast('⚠️ Selecciona un archivo .json primero', '#ff4444')
+          return
+        }
+
+        try {
+          const text = await fileInput.files[0].text()
+          const data = JSON.parse(text)
+
+          if (!data.version || !data.data) {
+            showToast('⚠️ Archivo no válido o no generado por este panel', '#ff4444')
+            return
+          }
+
+          const preview = document.getElementById('import-preview')
+          const content = document.getElementById('import-preview-content')
+          preview.style.display = 'block'
+          content.innerHTML = `
+            <strong>Vehículo:</strong> ${data.vehicle || 'No especificado'}<br>
+            <strong>Fecha del backup:</strong> ${new Date(data.date).toLocaleString('es-ES')}<br>
+            <strong>Versión:</strong> ${data.version}<br><br>
+            <strong>Contenido:</strong><br>
+            &nbsp;· ${data.data.components?.length || 0} componentes<br>
+            &nbsp;· ${data.data.procedures?.length || 0} procedimientos<br>
+            &nbsp;· ${data.data.models?.length || 0} modelos 3D
+          `
+          showToast('👁️ Vista previa cargada correctamente')
+        } catch (e) {
+          showToast('⚠️ Error al leer el archivo', '#ff4444')
+        }
+      }
+
+      // --- BACKUP: IMPORTAR ---
+      async function importDatabase() {
+        const fileInput = document.getElementById('import-file')
+        const mode = document.getElementById('import-mode').value
+
+        if (!fileInput.files[0]) {
+          showToast('⚠️ Selecciona un archivo .json primero', '#ff4444')
+          return
+        }
+
+        if (!confirm(`¿Importar datos en modo "${mode}"? ${mode === 'replace' ? 'Se borrarán TODOS los datos actuales.' : 'Se añadirán a los datos existentes.'}`)) return
+
+        try {
+          const text = await fileInput.files[0].text()
+          const backup = JSON.parse(text)
+
+          if (!backup.version || !backup.data) {
+            showToast('⚠️ Archivo no válido', '#ff4444')
+            return
+          }
+
+          // Si modo replace: borrar todo primero
+          if (mode === 'replace') {
+            for (const store of ['components', 'procedures', 'models3D']) {
+              const tx = db.db.transaction(store, 'readwrite')
+              tx.objectStore(store).clear()
+              await new Promise(r => tx.oncomplete = r)
+            }
+          }
+
+          // Importar componentes y procedimientos
+          for (const c of backup.data.components || []) {
+            const { id, ...rest } = c
+            await db.addComponent(rest)
+          }
+
+          for (const p of backup.data.procedures || []) {
+            const { id, ...rest } = p
+            await db.addProcedure(rest)
+          }
+
+          // Importar modelos 3D (reconvertir base64 a blob)
+          for (const m of backup.data.models || []) {
+            const { id, blob: blobBase64, ...rest } = m
+            let blob = null
+            if (blobBase64) {
+              const binary = atob(blobBase64)
+              const bytes = new Uint8Array(binary.length)
+              for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+              blob = new Blob([bytes])
+            }
+            await db.addModel3D({ ...rest, blob })
+          }
+
+          showToast(`✅ Importación completada correctamente`)
+          await loadStats()
+          await loadComponents()
+          await loadProcedures()
+          await loadModels()
+
+        } catch (e) {
+          console.error(e)
+          showToast('⚠️ Error durante la importación', '#ff4444')
+        }
+      }
+
+      // --- BACKUP: RESET ---
+      async function resetDatabase() {
+        if (!confirm('⚠️ ¿Estás seguro? Se borrarán TODOS los datos. Esta acción no se puede deshacer.')) return
+        if (!confirm('Última confirmación: ¿borrar toda la base de datos?')) return
+
+        for (const store of ['components', 'procedures', 'models3D']) {
+          const tx = db.db.transaction(store, 'readwrite')
+          tx.objectStore(store).clear()
+          await new Promise(r => tx.oncomplete = r)
+        }
+
+        showToast('🗑️ Base de datos vaciada', '#ff4444')
+        await loadStats()
+        await loadComponents()
+        await loadProcedures()
+        await loadModels()
+      }
+
+      // --- BACKUP: cargar stats en tab ---
+      async function loadBackupStats() {
+        const components = await db.getAllComponents()
+        const procedures = await db._getAll('procedures')
+        const models = await db._getAll('models3D')
+        document.getElementById('exp-components').textContent = components.length
+        document.getElementById('exp-procedures').textContent = procedures.length
+        document.getElementById('exp-models').textContent = models.length
       }
 
       start()
