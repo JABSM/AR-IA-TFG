@@ -102,3 +102,12 @@ body {
   min-width: 80px;
   text-align: center;
 }
+
+#three-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
