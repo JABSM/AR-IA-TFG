@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1a1a2e" />
+
+    <!-- PWA Meta -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="AR-IA" />
+
+    <!-- Descripción -->
+    <meta name="description" content="Sistema AR-IA para asistencia en mantenimiento de vehículos" />
+
+    <title>AR-IA | Asistencia de Mantenimiento</title>
+    <link rel="icon" type="image/svg+xml" href="/src/assets/icons/icon.svg" />
+  </head>
+
+  <body>
+    <!-- Contenedor principal de la app -->
+    <div id="app">
+
+      <!-- Pantalla de carga -->
+      <div id="loading-screen">
+        <h1>AR-IA</h1>
+        <p>Iniciando sistema...</p>
+      </div>
+
+      <!-- Contenedor de la cámara -->
+      <div id="camera-container">
+        <video id="camera-feed" autoplay playsinline></video>
+        <canvas id="ar-canvas"></canvas>
+      </div>
+
+      <!-- UI overlay -->
+      <div id="ui-overlay">
+        <div id="detection-info"></div>
+        <div id="fps-counter"></div>
+      </div>
+
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
