@@ -1,8 +1,7 @@
 # AR-IA
-# Generador de códigos QR imprimibles para cada componente del Peugeot 5008
-# Los QR son el sistema de fallback cuando YOLO no supera el umbral de confianza (70%)
-# Formato QR: "ARIA:<componentId>"  ej: "ARIA:deposito-frenos"
-# Ejecutar desde: C:\Dev\AR-IA-TFG\
+# Generador de códigos QR imprimibles para cada componente
+# Los QR son el sistema de fallback cuando YOLO no supera el umbral de confianza >70%
+# Formato QR: "AR-IA:<componentId>"  ej: "AR-IA:deposito-frenos"
 # Uso:
 #   Generar todos los QR:
 #     python generate_qr_codes.py
@@ -29,12 +28,12 @@ except ImportError:
     sys.exit(1)
 
 # ── Configuración ─────────────────────────────────────────────────────────────
-QR_PREFIX   = 'ARIA:'          # debe coincidir con QR_PREFIX en qr-fallback.js
+QR_PREFIX   = 'AR-IA:'          # debe coincidir con QR_PREFIX en qr-fallback.js
 OUTPUT_DIR  = Path('public/qr-codes')
 DPI         = 300              # resolución de impresión
-STICKER_MM  = 35               # tamaño del sticker en mm (ajustable con --size)
+STICKER_MM  = 35               # tamaño del sticker en mm ajustable con --size
 
-# ── Componentes: id → etiqueta impresa en el sticker ─────────────────────────
+# ── Componentes: id de la etiqueta impresa en el sticker ──────────────────────
 COMPONENTS = {
     'bateria':               'Batería',
     'filtro-aceite':         'Filtro de Aceite',
@@ -50,7 +49,7 @@ COMPONENTS = {
     'frenos-delanteros':     'Frenos Delanteros',
 }
 
-# Colores del sistema AR-IA (coherencia visual con la PWA)
+# Colores del sistema AR-IA
 COLOR_NAVY = (0, 33, 71)       # #002147 — fondo del sticker
 COLOR_CYAN = (0, 180, 202)     # #00B4CA — borde y texto del sticker
 COLOR_WHITE = (255, 255, 255)
@@ -62,7 +61,7 @@ def mm_to_px(mm, dpi=DPI):
 def generate_qr_sticker(component_id: str, label: str, sticker_mm: int) -> Image.Image:
     """
     Genera un sticker PNG con:
-    - Código QR con contenido "ARIA:<component_id>"
+    - Código QR con contenido "AR-IA:<component_id>"
     - Texto de la etiqueta del componente
     - Diseño visual coherente con la PWA (navy + cyan)
     """
@@ -71,7 +70,7 @@ def generate_qr_sticker(component_id: str, label: str, sticker_mm: int) -> Image
 
     # ── Generar QR ────────────────────────────────────────────────────────────
     qr = qrcode.QRCode(
-        version            = 2,    # versión 2 = 25x25 módulos, suficiente para el contenido
+        version            = 2,    # versión 2 = 25x25 módulos
         error_correction   = qrcode.constants.ERROR_CORRECT_H,  # 30% corrección de errores
         box_size           = 10,
         border             = 2,
@@ -109,7 +108,7 @@ def generate_qr_sticker(component_id: str, label: str, sticker_mm: int) -> Image
 
     # Texto del componente centrado bajo el QR
     try:
-        # Intentar fuente del sistema Windows (coherencia con los documentos UOC)
+        # Fuente del sistema Windows
         font = ImageFont.truetype("calibrib.ttf", size=mm_to_px(3.5))
     except OSError:
         try:
@@ -126,7 +125,7 @@ def generate_qr_sticker(component_id: str, label: str, sticker_mm: int) -> Image
         anchor='mm'  # centrado horizontal y vertical
     )
 
-    # Pequeño indicador del id del componente (gris tenue, para referencia)
+    # Indicador del id del componente para referencia
     try:
         font_small = ImageFont.truetype("calibri.ttf", size=mm_to_px(1.8))
     except OSError:
@@ -144,8 +143,8 @@ def generate_qr_sticker(component_id: str, label: str, sticker_mm: int) -> Image
 
 def generate_print_sheet(stickers: dict, sticker_mm: int) -> Image.Image:
     """
-    Compone todos los stickers en una hoja A4 imprimible.
-    Calcula automáticamente filas y columnas.
+    Composición de todos los stickers en una hoja A4 imprimible
+    Calculo automático de filas y columnas
     """
     a4_w_mm, a4_h_mm = 210, 297
     margin_mm  = 10
@@ -181,7 +180,7 @@ def generate_print_sheet(stickers: dict, sticker_mm: int) -> Image.Image:
 
     sticker_list = list(stickers.items())
     if len(sticker_list) > max_stickers:
-        print(f"  Aviso: la hoja A4 solo cabe {max_stickers} stickers de {sticker_mm}mm")
+        print(f"  Aviso: la hoja A4 solo caben {max_stickers} stickers de {sticker_mm}mm")
         sticker_list = sticker_list[:max_stickers]
 
     for idx, (component_id, sticker_img) in enumerate(sticker_list):
@@ -219,7 +218,7 @@ def main():
     print(f"  Tamaño     : {args.size}mm × {args.size}mm  ({DPI} DPI)")
     print(f"  Salida     : {OUTPUT_DIR}/")
 
-    # Seleccionar componentes a procesar
+    # Selecciona componentes a procesar
     if args.component:
         if args.component not in COMPONENTS:
             print(f"\n  ERROR: Componente desconocido → '{args.component}'")
@@ -229,10 +228,10 @@ def main():
     else:
         targets = COMPONENTS
 
-    # Crear directorio de salida
+    # Crea directorio de salida
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Generar stickers individuales
+    # Genera stickers individuales
     stickers = {}
     print(f"\n  Generando {len(targets)} sticker(s)...\n")
 
@@ -243,7 +242,7 @@ def main():
         stickers[component_id] = sticker
         print(f"  ✓  {filename.name}  →  {QR_PREFIX}{component_id}")
 
-    # Generar hoja A4 compuesta
+    # Genera hoja A4 compuesta
     if not args.no_sheet and len(stickers) > 1:
         print(f"\n  Generando hoja A4 imprimible...")
         sheet = generate_print_sheet(stickers, args.size)
@@ -254,11 +253,6 @@ def main():
     print(f"\n{'='*60}")
     print(f"  COMPLETADO — {len(stickers)} QR generados en {OUTPUT_DIR}/")
     print(f"{'='*60}")
-    print(f"\n  Instrucciones de uso:")
-    print(f"  1. Imprime 'qr_sheet_A4.png' en papel autoadhesivo (A4)")
-    print(f"  2. Recorta y pega cada sticker sobre el componente real")
-    print(f"  3. El sistema AR-IA los detectará automáticamente")
-    print(f"     cuando YOLO no alcance el umbral de confianza (70%)")
 
 if __name__ == '__main__':
     main()
