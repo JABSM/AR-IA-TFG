@@ -1,4 +1,4 @@
-/* AR-IA-TFG | Estilos base */
+/* AR-IA - Estilos base */
 
 * {
   margin: 0;
@@ -9,20 +9,19 @@
 body {
   background: #000;
   color: #fff;
-  font-family: 'Segoe UI', sans-serif;
+  font-family: 'Segoe UI', system-ui, sans-serif;
   overflow: hidden;
   width: 100vw;
   height: 100vh;
 }
 
-/* Contenedor principal */
 #app {
   position: relative;
   width: 100vw;
   height: 100vh;
 }
 
-/* Pantalla de carga */
+/* ── Pantalla de carga ─────────────────────────────────────────────────── */
 #loading-screen {
   position: absolute;
   inset: 0;
@@ -47,7 +46,7 @@ body {
   font-size: 0.9rem;
 }
 
-/* Cámara */
+/* ── Cámara ────────────────────────────────────────────────────────────── */
 #camera-container {
   position: absolute;
   inset: 0;
@@ -66,7 +65,16 @@ body {
   height: 100%;
 }
 
-/* UI Overlay */
+#three-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ── UI Overlay ────────────────────────────────────────────────────────── */
 #ui-overlay {
   position: absolute;
   inset: 0;
@@ -85,6 +93,7 @@ body {
   border-radius: 2rem;
   font-size: 0.9rem;
   border: 1px solid #00d4ff44;
+  white-space: nowrap;
 }
 
 #fps-counter {
@@ -103,11 +112,233 @@ body {
   text-align: center;
 }
 
-#three-canvas {
+/* ── Botón ⓘ individual por componente detectado ──────────────────────── */
+.info-trigger-item {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1.5px solid #00d4ff;
+  color: #00d4ff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 2rem;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 20;
+  backdrop-filter: blur(6px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  user-select: none;
+  transition: background 0.15s, transform 0.12s;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.info-trigger-item:active {
+  background: rgba(0, 212, 255, 0.25);
+  transform: translateX(-50%) scale(0.95);
+}
+
+.info-trigger-item svg {
+  flex-shrink: 0;
+}
+
+/* ── Panel informativo (bottom sheet) ──────────────────────────────────── */
+#info-panel {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  display: none;
+  flex-direction: column;
+  justify-content: flex-end;
+  z-index: 30;
   pointer-events: none;
-  z-index: 5;
+}
+
+#info-panel.visible {
+  display: flex;
+  pointer-events: auto;
+}
+
+#info-panel-card {
+  background: rgba(10, 12, 30, 0.96);
+  border-top: 2px solid #00d4ff;
+  border-radius: 20px 20px 0 0;
+  padding: 24px 20px 36px;
+  max-height: 70vh;
+  overflow-y: auto;
+  backdrop-filter: blur(12px);
+  animation: slideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+#info-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+#info-panel-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #00d4ff;
+  line-height: 1.3;
+  flex: 1;
+  margin-right: 12px;
+}
+
+#info-panel-confidence {
+  font-size: 0.75rem;
+  color: rgba(255,255,255,0.45);
+  margin-top: 3px;
+}
+
+#info-panel-close {
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.15);
+  color: #fff;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+
+#info-panel-close:active {
+  background: rgba(255,255,255,0.18);
+}
+
+.info-divider {
+  border: none;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  margin: 14px 0;
+}
+
+#info-panel-location {
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.55);
+  margin-bottom: 16px;
+  line-height: 1.4;
+}
+
+/* Grid de especificaciones */
+#info-panel-specs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.spec-item {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.spec-key {
+  font-size: 0.7rem;
+  color: #00d4ff;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+
+.spec-val {
+  font-size: 0.88rem;
+  color: #e0e0e0;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+/* Nota de advertencia */
+#info-panel-note {
+  display: none;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.82rem;
+  color: #fbbf24;
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+#info-panel-note.visible {
+  display: block;
+}
+
+/* Sin datos */
+#info-panel-nodata {
+  display: none;
+  color: rgba(255,255,255,0.35);
+  font-size: 0.9rem;
+  text-align: center;
+  padding: 20px 0;
+}
+
+#info-panel-nodata.visible {
+  display: block;
+}
+
+/* ── Procedimientos ────────────────────────────────────────────────────── */
+#info-panel-procedures {
+  margin-top: 14px;
+}
+
+.proc-block {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.proc-header {
+  font-size: 0.82rem;
+  color: #00d4ff;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.proc-steps {
+  padding-left: 16px;
+  margin-bottom: 8px;
+}
+
+.proc-steps li {
+  font-size: 0.8rem;
+  color: #ccc;
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+.proc-tools {
+  font-size: 0.78rem;
+  color: rgba(255,255,255,0.45);
+  margin-top: 6px;
+}
+
+.risk-amarillo { color: #fbbf24; }
+.risk-rojo     { color: #f87171; }
+.risk-verde    { color: #00ff88; }
+
+.no-proc {
+  font-size: 0.82rem;
+  color: rgba(255,255,255,0.3);
+  text-align: center;
+  padding: 10px 0;
 }

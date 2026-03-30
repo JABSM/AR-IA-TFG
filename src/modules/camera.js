@@ -1,4 +1,5 @@
-// AR-IA | Módulo de captura de cámara
+// AR-IA
+// Módulo de captura de cámara
 // Gestiona el acceso a la cámara mediante Camera API
 
 export class CameraModule {
@@ -10,10 +11,10 @@ export class CameraModule {
 
   async init() {
     try {
-      // Solicitar acceso a la cámara trasera para AR con móvil
+      // Solicitar acceso a la cámara para AR con el móvil
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: 'environment', // cámara trasera...
+          facingMode: 'environment', // cámara...
           width: { ideal: 1280 },
           height: { ideal: 720 }
         },
@@ -37,11 +38,11 @@ export class CameraModule {
     const detectionInfo = document.getElementById('detection-info')
 
     if (error.name === 'NotAllowedError') {
-      detectionInfo.textContent = '⚠️ Permiso de cámara denegado'
+      detectionInfo.textContent = 'Permiso de cámara denegado'
     } else if (error.name === 'NotFoundError') {
-      detectionInfo.textContent = '⚠️ No se encontró cámara disponible'
+      detectionInfo.textContent = 'No se encontró cámara disponible'
     } else {
-      detectionInfo.textContent = '⚠️ Error al iniciar la cámara'
+      detectionInfo.textContent = 'Error al iniciar la cámara'
     }
   }
 

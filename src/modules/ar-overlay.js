@@ -1,42 +1,59 @@
-// AR-IA | Módulo de visualización AR
-// Objetivo_3: overlay Three.js con info técnica del Peugeot 5008
-// World-locked elements anclados a componentes detectados
+// AR-IA
+// Módulo de visualización AR
+// Objetivo_3: overlay Three.js con info técnica del vehículo
+// Fix móvil, coordenadas desde bboxes suavizados del renderer
 
 import * as THREE from 'three'
 
+// Ancho del panel de información en píxeles de pantalla
+const PANEL_WIDTH  = 260
+const PANEL_HEIGHT = 210
+
 export class AROverlayModule {
   constructor() {
-    this.scene = null
-    this.camera = null
+    this.scene    = null
+    this.camera   = null
     this.renderer = null
-    this.canvas = document.getElementById('three-canvas')
-    this.panels = new Map()       // paneles activos por label
+    this.canvas   = document.getElementById('three-canvas')
+    this.panels   = new Map()
     this.isActive = false
     this.animFrameId = null
+    this.rendererModule = null // referencia al RendererModule para obtener bboxes suavizados
+  }
+
+  // Recibe referencia al RendererModule para leer coordenadas suavizadas
+  setRenderer(rendererModule) {
+    this.rendererModule = rendererModule
   }
 
   init() {
-    // Escena Three.js
     this.scene = new THREE.Scene()
 
-    // Cámara ortográfica — ideal para overlay 2D sobre vídeo
+    // Cámara ortográfica — coordenadas en píxeles de pantalla
+    // Origen (0,0) en esquina superior izquierda, Y hacia abajo
     this.camera = new THREE.OrthographicCamera(
       0, window.innerWidth,
-      window.innerHeight, 0,
+      0, window.innerHeight,
       -1000, 1000
     )
+    // Invertir Y para que 0 sea arriba
+    this.camera.position.z = 1
+    this.camera.up.set(0, -1, 0)
+    this.camera.lookAt(new THREE.Vector3(
+      window.innerWidth / 2,
+      window.innerHeight / 2,
+      0
+    ))
 
-    // Renderer transparente sobre el canvas existente
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       alpha: true,
       antialias: true
     })
     this.renderer.setSize(window.innerWidth, window.innerHeight)
-    this.renderer.setPixelRatio(window.devicePixelRatio)
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.setClearColor(0x000000, 0)
 
-    // Ajustar en resize
     window.addEventListener('resize', () => this.onResize())
 
     this.isActive = true
@@ -44,35 +61,42 @@ export class AROverlayModule {
     console.log('AR Overlay Three.js iniciado')
   }
 
-  // Actualizar paneles con las detecciones actuales
   updateDetections(detections, dbComponents) {
     if (!this.isActive) return
 
-    // Eliminar paneles de detecciones que ya no están
+    // Usar bboxes suavizados del renderer si están disponibles
+    const smoothed = this.rendererModule
+      ? this.rendererModule.getSmoothedScreenBoxes()
+      : null
+
+    // Eliminar paneles de detecciones que ya desaparecieron
     const currentLabels = new Set(detections.map(d => d.label))
     for (const [label, panel] of this.panels) {
       if (!currentLabels.has(label)) {
         this.scene.remove(panel.group)
+        panel.texture?.dispose()
+        panel.material?.dispose()
+        panel.geometry?.dispose()
         this.panels.delete(label)
       }
     }
 
-    // Crear o actualizar panel por cada detección
     detections.forEach(detection => {
-      const [x, y, w, h] = detection.bbox
+      // Obtener bbox en coordenadas de pantalla
+      const box = smoothed?.get(detection.label)
+      if (!box) return
+
+      const { x, y, w, h } = box
 
       // Buscar datos del componente en la BD
       const componentData = dbComponents.find(c =>
-        c.name.toLowerCase().includes(detection.label.toLowerCase()) ||
-        detection.label.toLowerCase().includes(c.name.toLowerCase())
+        c.name?.toLowerCase().includes(detection.label.toLowerCase()) ||
+        detection.label.toLowerCase().includes(c.name?.toLowerCase() || '')
       )
 
       if (this.panels.has(detection.label)) {
-        // Actualizar posición del panel existente
-        const panel = this.panels.get(detection.label)
-        this.updatePanelPosition(panel, x, y, w, h)
+        this.updatePanelPosition(this.panels.get(detection.label), x, y, w, h)
       } else {
-        // Crear nuevo panel
         const panel = this.createInfoPanel(detection, componentData, x, y, w, h)
         this.panels.set(detection.label, panel)
         this.scene.add(panel.group)
@@ -83,159 +107,172 @@ export class AROverlayModule {
   createInfoPanel(detection, componentData, x, y, w, h) {
     const group = new THREE.Group()
 
-    // --- Línea conectora del bbox al panel ---
-    const lineGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(x + w / 2, window.innerHeight - y, 0),
-      new THREE.Vector3(x + w / 2, window.innerHeight - y + 80, 0)
-    ])
-    const lineMat = new THREE.LineBasicMaterial({
-      color: 0x00d4ff,
-      transparent: true,
-      opacity: 0.7
-    })
-    const line = new THREE.Line(lineGeo, lineMat)
-    group.add(line)
-
-    // --- Panel de información (canvas texture) ---
+    // ── Canvas texture del panel ──────────────────────────────────────────
     const panelCanvas = document.createElement('canvas')
-    panelCanvas.width = 320
-    panelCanvas.height = componentData ? 200 : 100
+    panelCanvas.width  = PANEL_WIDTH  * 2  // x2 para retina
+    panelCanvas.height = PANEL_HEIGHT * 2
     const ctx = panelCanvas.getContext('2d')
+    ctx.scale(2, 2)
 
-    this.drawPanel(ctx, panelCanvas.width, panelCanvas.height, detection, componentData)
+    this.drawPanel(ctx, PANEL_WIDTH, PANEL_HEIGHT, detection, componentData)
 
-    const texture = new THREE.CanvasTexture(panelCanvas)
-    const panelGeo = new THREE.PlaneGeometry(panelCanvas.width * 0.5, panelCanvas.height * 0.5)
-    const panelMat = new THREE.MeshBasicMaterial({
+    const texture  = new THREE.CanvasTexture(panelCanvas)
+    const geometry = new THREE.PlaneGeometry(PANEL_WIDTH, PANEL_HEIGHT)
+    const material = new THREE.MeshBasicMaterial({
       map: texture,
       transparent: true,
       depthTest: false
     })
-    const mesh = new THREE.Mesh(panelGeo, panelMat)
-
-    // Posición del panel sobre el bbox
-    mesh.position.set(
-      x + w / 2,
-      window.innerHeight - y + 80 + panelCanvas.height * 0.25,
-      0
-    )
+    const mesh = new THREE.Mesh(geometry, material)
     group.add(mesh)
 
-    this.updatePanelPosition({ group, mesh, line }, x, y, w, h)
+    // ── Línea conectora ───────────────────────────────────────────────────
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, 0)
+    ])
+    const lineMat = new THREE.LineBasicMaterial({
+      color: 0x00d4ff,
+      transparent: true,
+      opacity: 0.6
+    })
+    const line = new THREE.Line(lineGeo, lineMat)
+    group.add(line)
 
-    return { group, mesh, line, texture, panelCanvas, ctx, detection, componentData }
-  }
+    const panel = { group, mesh, line, texture, geometry, material, panelCanvas, ctx, detection, componentData }
+    this.updatePanelPosition(panel, x, y, w, h)
 
-  drawPanel(ctx, width, height, detection, componentData) {
-    // Fondo con transparencia
-    ctx.clearRect(0, 0, width, height)
-
-    // Fondo panel
-    ctx.fillStyle = 'rgba(15, 15, 30, 0.88)'
-    this.roundRect(ctx, 0, 0, width, height, 10)
-    ctx.fill()
-
-    // Borde color según confianza
-    const borderColor = detection.confidence >= 85 ? '#00ff88' :
-                        detection.confidence >= 70 ? '#00d4ff' : '#ffaa00'
-    ctx.strokeStyle = borderColor
-    ctx.lineWidth = 2
-    this.roundRect(ctx, 0, 0, width, height, 10)
-    ctx.stroke()
-
-    // Nombre del componente
-    ctx.fillStyle = borderColor
-    ctx.font = 'bold 16px Segoe UI'
-    ctx.fillText(
-      componentData ? componentData.name : detection.label,
-      12, 26
-    )
-
-    // Confianza
-    ctx.fillStyle = '#888'
-    ctx.font = '12px Segoe UI'
-    ctx.fillText(`Confianza: ${detection.confidence}%`, 12, 46)
-
-    if (componentData) {
-      // Separador
-      ctx.strokeStyle = '#2a2a4a'
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(12, 56)
-      ctx.lineTo(width - 12, 56)
-      ctx.stroke()
-
-      // Ubicación
-      ctx.fillStyle = '#aaa'
-      ctx.font = '11px Segoe UI'
-      const loc = componentData.location || ''
-      ctx.fillText('📍 ' + this.truncate(loc, 38), 12, 74)
-
-      // Especificaciones principales (max 3)
-      const specs = componentData.specifications || {}
-      const specEntries = Object.entries(specs)
-        .filter(([k]) => k !== 'notes')
-        .slice(0, 3)
-
-      specEntries.forEach(([key, val], i) => {
-        ctx.fillStyle = '#00d4ff'
-        ctx.font = '10px Segoe UI'
-        ctx.fillText(`${key}:`, 12, 96 + i * 22)
-        ctx.fillStyle = '#e0e0e0'
-        ctx.fillText(this.truncate(String(val), 28), 100, 96 + i * 22)
-      })
-
-      // Nota si existe
-      if (specs.notes) {
-        ctx.fillStyle = '#fbbf24'
-        ctx.font = 'italic 10px Segoe UI'
-        ctx.fillText('⚠ ' + this.truncate(specs.notes, 40), 12, height - 14)
-      }
-    }
+    return panel
   }
 
   updatePanelPosition(panel, x, y, w, h) {
     if (!panel.mesh) return
 
-    const cx = x + w / 2
-    const cy = window.innerHeight - y
+    const cx = x + w / 2  // centro horizontal del bbox
+    const cy = y           // borde superior del bbox
 
-    // Actualizar línea conectora
-    if (panel.line) {
-      const positions = panel.line.geometry.attributes.position
-      if (positions) {
-        positions.setXYZ(0, cx, cy, 0)
-        positions.setXYZ(1, cx, cy + 80, 0)
-        positions.needsUpdate = true
-      }
+    // Posición del panel: arriba del bbox con margen
+    const margin   = 16
+    const panelY   = cy - PANEL_HEIGHT / 2 - margin
+    const panelX   = Math.max(
+      PANEL_WIDTH / 2 + 8,
+      Math.min(cx, window.innerWidth - PANEL_WIDTH / 2 - 8)
+    )
+
+    // Mantener panel dentro de la pantalla verticalmente
+    const finalY = Math.max(PANEL_HEIGHT / 2 + 8, panelY)
+
+    panel.mesh.position.set(panelX, finalY, 0)
+
+    // Actualizar línea conectora: desde centro-inferior del panel al top-center del bbox
+    const lineStart = new THREE.Vector3(panelX, finalY + PANEL_HEIGHT / 2, 0)
+    const lineEnd   = new THREE.Vector3(cx, cy, 0)
+
+    const positions = panel.line.geometry.attributes.position
+    if (positions) {
+      positions.setXYZ(0, lineStart.x, lineStart.y, lineStart.z)
+      positions.setXYZ(1, lineEnd.x,   lineEnd.y,   lineEnd.z)
+      positions.needsUpdate = true
     }
-
-    // Actualizar posición del panel
-    panel.mesh.position.set(cx, cy + 80 + 50, 0)
   }
 
-  // Loop de animación Three.js
+  drawPanel(ctx, width, height, detection, componentData) {
+    ctx.clearRect(0, 0, width, height)
+
+    // Fondo
+    ctx.fillStyle = 'rgba(10, 12, 28, 0.92)'
+    this._roundRect(ctx, 0, 0, width, height, 10)
+    ctx.fill()
+
+    // Borde color confianza
+    const borderColor = detection.confidence >= 85 ? '#00ff88' :
+                        detection.confidence >= 70 ? '#00d4ff' : '#ffaa00'
+    ctx.strokeStyle = borderColor
+    ctx.lineWidth   = 2
+    this._roundRect(ctx, 1, 1, width - 2, height - 2, 10)
+    ctx.stroke()
+
+    // Header — nombre componente
+    ctx.fillStyle = borderColor
+    ctx.font      = 'bold 14px system-ui, sans-serif'
+    const nombre  = componentData ? componentData.name : detection.label
+    ctx.fillText(this._truncate(nombre, 30), 12, 24)
+
+    // Confianza
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'
+    ctx.font      = '11px system-ui, sans-serif'
+    ctx.fillText(`Confianza: ${detection.confidence}%`, 12, 42)
+
+    if (componentData) {
+      // Separador
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)'
+      ctx.lineWidth   = 1
+      ctx.beginPath()
+      ctx.moveTo(12, 52)
+      ctx.lineTo(width - 12, 52)
+      ctx.stroke()
+
+      // Ubicación
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'
+      ctx.font      = '10px system-ui, sans-serif'
+      ctx.fillText('📍 ' + this._truncate(componentData.location || '', 34), 12, 68)
+
+      // Especificaciones — max 3 entradas
+      const specs      = componentData.specifications || {}
+      const specKeys   = Object.entries(specs).filter(([k]) => k !== 'notes').slice(0, 3)
+
+      specKeys.forEach(([key, val], i) => {
+        const rowY = 90 + i * 30
+
+        // Clave
+        ctx.fillStyle = '#00d4ff'
+        ctx.font      = 'bold 10px system-ui, sans-serif'
+        ctx.fillText(key + ':', 12, rowY)
+
+        // Valor
+        ctx.fillStyle = '#e0e0e0'
+        ctx.font      = '10px system-ui, sans-serif'
+        ctx.fillText(this._truncate(String(val), 26), 12, rowY + 14)
+      })
+
+      // Nota de advertencia
+      if (specs.notes) {
+        ctx.fillStyle = '#fbbf24'
+        ctx.font      = 'italic 10px system-ui, sans-serif'
+        ctx.fillText('⚠ ' + this._truncate(specs.notes, 36), 12, height - 12)
+      }
+    } else {
+      // Sin datos en BD
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'
+      ctx.font      = '11px system-ui, sans-serif'
+      ctx.fillText('Sin datos en base de datos', 12, 72)
+    }
+  }
+
   animate() {
     this.animFrameId = requestAnimationFrame(() => this.animate())
     this.renderer.render(this.scene, this.camera)
   }
 
   onResize() {
-    this.camera.right = window.innerWidth
-    this.camera.top = window.innerHeight
+    this.camera.right  = window.innerWidth
+    this.camera.bottom = window.innerHeight
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(window.innerWidth, window.innerHeight)
+    this.clearAll()
   }
 
   clearAll() {
     for (const [, panel] of this.panels) {
       this.scene.remove(panel.group)
+      panel.texture?.dispose()
+      panel.material?.dispose()
+      panel.geometry?.dispose()
     }
     this.panels.clear()
   }
 
-  // --- Helpers ---
-  roundRect(ctx, x, y, w, h, r) {
+  _roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath()
     ctx.moveTo(x + r, y)
     ctx.lineTo(x + w - r, y)
@@ -249,7 +286,7 @@ export class AROverlayModule {
     ctx.closePath()
   }
 
-  truncate(str, max) {
+  _truncate(str, max) {
     return str.length > max ? str.slice(0, max) + '…' : str
   }
 }

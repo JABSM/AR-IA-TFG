@@ -39,6 +39,37 @@
       <div id="ui-overlay">
         <div id="detection-info"></div>
         <div id="fps-counter"></div>
+        <!--Desactivado para mejorar UX -->
+        <!-- Botón ⓘ flotante 
+        <button id="info-trigger">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 
+             10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
+        </svg>
+        Ver información
+      </button>
+      -->
+
+      <!-- Panel informativo -->
+      <div id="info-panel">
+      <div id="info-panel-card">
+      <div id="info-panel-header">
+        <div>
+          <div id="info-panel-title"></div>
+          <div id="info-panel-confidence"></div>
+        </div>
+      <button id="info-panel-close">✕</button>
+      </div>
+      <hr class="info-divider">
+      <div id="info-panel-location"></div>
+      <div id="info-panel-specs"></div>
+      <div id="info-panel-note"></div>
+      <div id="info-panel-nodata">Sin datos en base de datos</div>
+      <!-- Procedimientos -->
+      <div id="info-panel-procedures"></div>
+      
+    </div>
+  </div>
       </div>
 
     </div>

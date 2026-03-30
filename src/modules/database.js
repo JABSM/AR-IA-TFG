@@ -1,4 +1,5 @@
-// AR-IA | Módulo de base de datos IndexedDB
+// AR-IA
+// Módulo de base de datos IndexedDB
 // VehicleMaintenanceDB - Objetivo_2 recuperación <500ms, offline completo
 
 const DB_NAME = 'VehicleMaintenanceDB'

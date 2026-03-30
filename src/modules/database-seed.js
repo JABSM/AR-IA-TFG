@@ -1,24 +1,27 @@
-// AR-IA | Datos iniciales - Peugeot 5008 Allure 2012 - 1.6 HDi 112cv
+// AR-IA
+// Datos iniciales - Peugeot 5008 Allure 2012 - 1.6 HDi 112cv
 // Fuente: Manual del propietario Peugeot 5008 + Manual Haynes DV6
 
 export const initialComponents = [
   {
     name: 'Batería',
+    yoloClass: 'bateria',
     category: 'motor',
-    location: 'Compartimento motor, lateral izquierdo',
+    location: 'Compartimento motor, lateral derecho',
     specifications: {
       voltage: '12V',
       capacity: '70Ah',
       type: 'Plomo-ácido',
       maintenanceInterval: '4-5 años',
-      notes: 'Tras desconexión: recodificar ventanas eléctricas y radio'
+      notes: 'Tras desconexión es posible tener que recodificar la radio'
     },
     procedureIds: []
   },
   {
     name: 'Filtro de aceite',
+    yoloClass: 'filtro-aceite',
     category: 'motor',
-    location: 'Parte superior del motor, zona central',
+    location: 'Parte superior del motor, zona central ligeramenrte derecha',
     specifications: {
       type: 'Cartucho desmontable',
       changeInterval: '20.000 km o 1 año',
@@ -31,8 +34,9 @@ export const initialComponents = [
   },
   {
     name: 'Filtro de aire',
+    yoloClass: 'filtro-aire',
     category: 'motor',
-    location: 'Caja de filtro lateral izquierdo del motor',
+    location: 'Caja de filtro centro/detras del motor',
     specifications: {
       type: 'Panel rectangular',
       changeInterval: '20.000 km o 1 año',
@@ -42,32 +46,35 @@ export const initialComponents = [
   },
   {
     name: 'Depósito refrigerante',
+    yoloClass: 'deposito-refrigerante',
     category: 'motor',
-    location: 'Compartimento motor, lateral derecho',
+    location: 'Compartimento motor, lateral izquierdo',
     specifications: {
-      type: 'OAT G12+ (rosa/rojo)',
+      type: 'OAT G12+ (verde/rojo)',
       minLevel: 'MIN',
       maxLevel: 'MAX',
       changeInterval: '60.000 km o 5 años',
-      notes: 'No mezclar con refrigerante verde'
+      notes: 'No mezclar con refrigerante rosa'
     },
     procedureIds: []
   },
   {
     name: 'Depósito líquido de frenos',
+    yoloClass: 'deposito-frenos',
     category: 'motor',
-    location: 'Compartimento motor, junto al cortafuegos lado conductor',
+    location: 'Compartimento motor, frente en el lado del conductor',
     specifications: {
       type: 'DOT 4',
       minLevel: 'MIN',
       maxLevel: 'MAX',
       changeInterval: '2 años independiente del kilometraje',
-      notes: 'Nivel bajo puede indicar desgaste de pastillas'
+      notes: 'Nivel bajo puede indicar desgaste de pastillas o fuga leve'
     },
     procedureIds: []
   },
   {
     name: 'Depósito limpiaparabrisas',
+    yoloClass: 'deposito-limpiaparab',
     category: 'motor',
     location: 'Compartimento motor, lateral izquierdo',
     specifications: {
@@ -79,6 +86,7 @@ export const initialComponents = [
   },
   {
     name: 'Volante',
+    yoloClass: 'volante',
     category: 'habitaculo',
     location: 'Columna de dirección, habitáculo conductor',
     specifications: {
@@ -90,6 +98,7 @@ export const initialComponents = [
   },
   {
     name: 'Pedal de freno',
+    yoloClass: 'pedal-freno',
     category: 'habitaculo',
     location: 'Habitáculo zona conductor',
     specifications: {
@@ -102,18 +111,20 @@ export const initialComponents = [
   },
   {
     name: 'Fusibles habitáculo',
+    yoloClass: 'fusibles-habitaculo',
     category: 'fusibles',
     location: 'Salpicadero lateral izquierdo, detrás de la tapa extraíble',
     specifications: {
       access: 'Tirar de la tapa lateral izquierda del salpicadero',
-      notes: 'Diagrama de fusibles en la tapa interior y manual pág. 226'
+      notes: 'Diagrama de fusibles en la tapa interior y en el manual de usuario'
     },
     procedureIds: []
   },
   {
     name: 'Fusibles motor',
+    yoloClass: 'fusibles-motor',
     category: 'fusibles',
-    location: 'Compartimento motor, caja negra lateral izquierdo',
+    location: 'Compartimento motor, caja negra lateral derecho',
     specifications: {
       access: 'Abrir tapa presionando los dos clips laterales',
       notes: 'Incluye relés principales. Diagrama en tapa interior'
@@ -122,6 +133,7 @@ export const initialComponents = [
   },
   {
     name: 'Faros delanteros',
+    yoloClass: 'faros-delanteros',
     category: 'iluminacion',
     location: 'Frontal del vehículo, ambos lados',
     specifications: {
@@ -134,6 +146,7 @@ export const initialComponents = [
   },
   {
     name: 'Frenos delanteros',
+    yoloClass: 'frenos-delanteros',
     category: 'frenos',
     location: 'Ruedas delanteras',
     specifications: {
@@ -153,11 +166,11 @@ export const initialProcedures = [
     operationType: 'inspección',
     steps: [
       'Apagar el vehículo y retirar las llaves del contacto',
-      'Abrir el capó y localizar la batería en el lateral izquierdo',
+      'Abrir el capó y localizar la batería en el lateral derecho',
       'Inspeccionar los bornes buscando corrosión (depósito blanquecino)',
       'Verificar que los cables están bien apretados',
       'Medir voltaje con multímetro: >12.4V correcto, <12V requiere carga',
-      'Tras desconexión: subir/bajar ventanas para recodificarlas'
+      'Tras desconexión: Es posible tener que recodificar la radio con util de diagnosis'
     ],
     tools: ['Multímetro', 'Llave 10mm'],
     estimatedTime: 10,
@@ -167,7 +180,7 @@ export const initialProcedures = [
     componentId: 2,
     operationType: 'sustitución',
     steps: [
-      'Motor frío. Localizar el alojamiento del filtro en la parte superior',
+      'Motor frío. Localizar el alojamiento del filtro en la parte superior ligeramente derecha',
       'Desenroscar el tapón del alojamiento con llave de vaso 27mm',
       'Extraer el cartucho de filtro usado con cuidado',
       'Limpiar el alojamiento con un trapo',

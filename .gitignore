@@ -30,3 +30,29 @@ dataset/raw/
 
 # VS Code
 .vscode/
+# Dataset generado (regenerable con build_full_dataset.py)
+dataset/train/
+dataset/val/
+dataset/test/
+dataset.yaml
+
+# Modelos YOLO base (descarga automática con Ultralytics)
+*.pt
+*.onnx
+
+# Runs de entrenamiento (regenerables con train_yolo.py)
+runs/
+
+# Modelo exportado TF.js (regenerable con export_tfjs.py)
+public/models/
+
+# Ficheros temporales
+estructura.txt
+*.npy
+pached.md
+requirements_actual.txt
+
+# Carpetas de versiones antiguas
+old_versions/
+src/modules/old_modules/
+src/old_src/

@@ -1,4 +1,5 @@
-// AR-IA | Módulo de monitorización de FPS
+// AR-IA
+// Módulo de monitorización de FPS
 // Control del objetivo_3 rendimiento ≥30 FPS
 
 export class FPSMonitor {
@@ -33,7 +34,7 @@ export class FPSMonitor {
   }
 
   updateDisplay() {
-    //console.log('FPS:', this.currentFPS) // diagnóstico temporal
+    //console.log('FPS:', this.currentFPS) // diagnóstico temporal por problemas
     const color = this.currentFPS >= 30 ? '#00ff00' : '#ff4444'
     this.fpsDisplay.style.color = color
     this.fpsDisplay.textContent = `${this.currentFPS} FPS`
