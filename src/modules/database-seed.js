@@ -1,6 +1,8 @@
+// En revisón
+
 // AR-IA
-// Datos iniciales - Peugeot 5008 Allure 2012 - 1.6 HDi 112cv
-// Fuente: Manual del propietario Peugeot 5008 + Manual Haynes DV6
+// Datos iniciales Peugeot 5008 Allure 2012 - 1.6 HDi 112cv
+// Fuente, Manual del propietario Peugeot 5008 + Manual Haynes DV6 + Web
 
 export const initialComponents = [
   {
@@ -39,7 +41,7 @@ export const initialComponents = [
     location: 'Caja de filtro centro/detras del motor',
     specifications: {
       type: 'Panel rectangular',
-      changeInterval: '20.000 km o 1 año',
+      changeInterval: '20.000 km o 2 años',
       notes: 'Inspeccionar cada 10.000 km en condiciones de polvo'
     },
     procedureIds: []
@@ -50,11 +52,11 @@ export const initialComponents = [
     category: 'motor',
     location: 'Compartimento motor, lateral izquierdo',
     specifications: {
-      type: 'OAT G12+ (verde/rojo)',
+      type: 'OAT G12+ (verde)',
       minLevel: 'MIN',
       maxLevel: 'MAX',
       changeInterval: '60.000 km o 5 años',
-      notes: 'No mezclar con refrigerante rosa'
+      notes: '¡¡¡No mezclar con refrigerante rosa!!!'
     },
     procedureIds: []
   },
@@ -68,13 +70,13 @@ export const initialComponents = [
       minLevel: 'MIN',
       maxLevel: 'MAX',
       changeInterval: '2 años independiente del kilometraje',
-      notes: 'Nivel bajo puede indicar desgaste de pastillas o fuga leve'
+      notes: 'Nivel bajo puede indicar desgaste de pastillas o una fuga leve'
     },
     procedureIds: []
   },
   {
     name: 'Depósito limpiaparabrisas',
-    yoloClass: 'deposito-limpiaparab',
+    yoloClass: 'deposito-limpiaparabrisas',
     category: 'motor',
     location: 'Compartimento motor, lateral izquierdo',
     specifications: {
@@ -189,7 +191,7 @@ export const initialProcedures = [
       'Cambiar también el aceite en la misma operación',
       'Arrancar, verificar ausencia de fugas y resetear indicador servicio'
     ],
-    tools: ['Llave de vaso 27mm', 'Torquímetro', 'Recipiente recogida', 'Trapo'],
+    tools: ['Llave de vaso 27mm', 'Llave dinamometrica', 'Recipiente recogida', 'Trapo'],
     estimatedTime: 45,
     riskLevel: 'amarillo'
   }

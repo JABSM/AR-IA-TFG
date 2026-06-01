@@ -1,7 +1,8 @@
 // AR-IA
 // Módulo de detección IA
-// Fase B: Modelo YOLO personalizado entrenado con dataset sintético Peugeot 5008
+// Fase B: Modelo YOLO personalizado entrenado con dataset sintético del vehículo
 // Objetivo_1: detección ≥85% precisión, fallback QR si confianza <70%
+// Proyecto modificado para poder usar boton de activación incluso si confianza >70%
 
 import * as tf from '@tensorflow/tfjs'
 
@@ -9,7 +10,7 @@ import * as tf from '@tensorflow/tfjs'
 const MODEL_PATH = '/models/best_web_model/model.json'
 
 // Umbral de confianza definido en el proyecto
-const CONFIDENCE_THRESHOLD = 0.70
+const CONFIDENCE_THRESHOLD = 0.35
 
 // Dimensión de entrada del modelo YOLO exportado
 const INPUT_SIZE = 640
@@ -18,17 +19,17 @@ const INPUT_SIZE = 640
 // Los class_id no entrenados devuelven confianza baja y se filtran
 const CLASS_NAMES = [
   'bateria',                // 0  entrenado
-  'filtro-aceite',          // 1  pendiente
-  'filtro-aire',            // 2  pendiente
-  'deposito-refrigerante',  // 3  pendiente
+  'filtro-aceite',          // 1  entrenado
+  'filtro-aire',            // 2  entrenado
+  'deposito-refrigerante',  // 3  entrenado
   'deposito-frenos',        // 4  entrenado
-  'deposito-limpiaparab',   // 5  pendiente
+  'deposito-limpiaparab',   // 5  entrenado
   'volante',                // 6  pendiente
-  'pedal-freno',            // 7  pendiente
-  'fusibles-habitaculo',    // 8  pendiente
+  'pedal-freno',            // 7  entrenado
+  'fusibles-habitaculo',    // 8  entrenado
   'fusibles-motor',         // 9  entrenado
-  'faros-delanteros',       // 10 pendiente
-  'frenos-delanteros'       // 11 pendiente
+  'faros-delanteros',       // 10 entrenado
+  'frenos-delanteros'       // 11 entrenado
 ]
 
 // Mapeo clase YOLO, componentId en IndexedDB (VehicleMaintenanceDB)
@@ -108,7 +109,11 @@ export class DetectorModule {
       // Inferencia output shape: [1, 16, 8400]
       // 16 = 4 (bbox) + 12 (clases) | 8400 = anchors totales
       //const output = await this.model.executeAsync(inputTensor) //mensajes continuos en la consola
+      const tInfer = performance.now()
       const output = this.model.execute(inputTensor)
+      if (window.perfMonitor) {
+        window.perfMonitor.record('inference', performance.now() - tInfer)
+      }
       inputTensor.dispose()
 
       // Extraer tensor y parsear predicciones
@@ -128,7 +133,7 @@ export class DetectorModule {
       console.error('Error en detección:', error)
       return []
     } finally {
-      // Liberar frame para cumplir RGPD, ninguna imagen se almacena (Art. 5.1.c)
+      // Libera frame para cumplir el RGPD (Art. 5.1.c), ninguna imagen se almacena 
       this.isDetecting = false
     }
   }

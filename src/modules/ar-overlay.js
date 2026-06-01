@@ -18,10 +18,10 @@ export class AROverlayModule {
     this.panels   = new Map()
     this.isActive = false
     this.animFrameId = null
-    this.rendererModule = null // referencia al RendererModule para obtener bboxes suavizados
+    this.rendererModule = null // referencia al RendererModule para obtener bboxes 
   }
 
-  // Recibe referencia al RendererModule para leer coordenadas suavizadas
+  // Recibe referencia al RendererModule para leer coordenadas 
   setRenderer(rendererModule) {
     this.rendererModule = rendererModule
   }
@@ -29,7 +29,7 @@ export class AROverlayModule {
   init() {
     this.scene = new THREE.Scene()
 
-    // Cámara ortográfica — coordenadas en píxeles de pantalla
+    // Cámara coordenadas en píxeles de pantalla
     // Origen (0,0) en esquina superior izquierda, Y hacia abajo
     this.camera = new THREE.OrthographicCamera(
       0, window.innerWidth,
@@ -69,7 +69,7 @@ export class AROverlayModule {
       ? this.rendererModule.getSmoothedScreenBoxes()
       : null
 
-    // Eliminar paneles de detecciones que ya desaparecieron
+    // Eliminar paneles de detecciones que ya no estan
     const currentLabels = new Set(detections.map(d => d.label))
     for (const [label, panel] of this.panels) {
       if (!currentLabels.has(label)) {
@@ -107,9 +107,9 @@ export class AROverlayModule {
   createInfoPanel(detection, componentData, x, y, w, h) {
     const group = new THREE.Group()
 
-    // ── Canvas texture del panel ──────────────────────────────────────────
+    // ── Canvas del panel ──────────────────────────────────────────
     const panelCanvas = document.createElement('canvas')
-    panelCanvas.width  = PANEL_WIDTH  * 2  // x2 para retina
+    panelCanvas.width  = PANEL_WIDTH  * 2  
     panelCanvas.height = PANEL_HEIGHT * 2
     const ctx = panelCanvas.getContext('2d')
     ctx.scale(2, 2)
@@ -126,6 +126,7 @@ export class AROverlayModule {
     const mesh = new THREE.Mesh(geometry, material)
     group.add(mesh)
 
+    // ── No funciona, depurar
     // ── Línea conectora ───────────────────────────────────────────────────
     const lineGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, 0),
@@ -151,7 +152,7 @@ export class AROverlayModule {
     const cx = x + w / 2  // centro horizontal del bbox
     const cy = y           // borde superior del bbox
 
-    // Posición del panel: arriba del bbox con margen
+    // Posición del panel arriba del bbox con margen
     const margin   = 16
     const panelY   = cy - PANEL_HEIGHT / 2 - margin
     const panelX   = Math.max(
@@ -164,7 +165,7 @@ export class AROverlayModule {
 
     panel.mesh.position.set(panelX, finalY, 0)
 
-    // Actualizar línea conectora: desde centro-inferior del panel al top-center del bbox
+    // Actualizar línea conectora desde el centro inferior del panel al centro del bbox
     const lineStart = new THREE.Vector3(panelX, finalY + PANEL_HEIGHT / 2, 0)
     const lineEnd   = new THREE.Vector3(cx, cy, 0)
 
@@ -184,7 +185,7 @@ export class AROverlayModule {
     this._roundRect(ctx, 0, 0, width, height, 10)
     ctx.fill()
 
-    // Borde color confianza
+    // Borde color de confianza
     const borderColor = detection.confidence >= 85 ? '#00ff88' :
                         detection.confidence >= 70 ? '#00d4ff' : '#ffaa00'
     ctx.strokeStyle = borderColor
@@ -192,7 +193,7 @@ export class AROverlayModule {
     this._roundRect(ctx, 1, 1, width - 2, height - 2, 10)
     ctx.stroke()
 
-    // Header — nombre componente
+    // Header con el nombre del componente
     ctx.fillStyle = borderColor
     ctx.font      = 'bold 14px system-ui, sans-serif'
     const nombre  = componentData ? componentData.name : detection.label
@@ -217,7 +218,7 @@ export class AROverlayModule {
       ctx.font      = '10px system-ui, sans-serif'
       ctx.fillText('📍 ' + this._truncate(componentData.location || '', 34), 12, 68)
 
-      // Especificaciones — max 3 entradas
+      // Especificaciones max 3 entradas
       const specs      = componentData.specifications || {}
       const specKeys   = Object.entries(specs).filter(([k]) => k !== 'notes').slice(0, 3)
 

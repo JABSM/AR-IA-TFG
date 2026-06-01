@@ -112,11 +112,17 @@ export class DatabaseModule {
   }
 
   _get(storeName, id) {
+    const t0 = performance.now()
     return new Promise((resolve, reject) => {
       const tx = this.db.transaction(storeName, 'readonly')
       const store = tx.objectStore(storeName)
       const request = store.get(id)
-      request.onsuccess = () => resolve(request.result)
+      request.onsuccess = () => {
+        if (window.perfMonitor) {
+          window.perfMonitor.record('db_query', performance.now() - t0)
+        }
+        resolve(request.result)
+      }
       request.onerror = () => reject(request.error)
     })
   }
@@ -132,12 +138,18 @@ export class DatabaseModule {
   }
 
   _getByIndex(storeName, indexName, value) {
+    const t0 = performance.now()
     return new Promise((resolve, reject) => {
       const tx = this.db.transaction(storeName, 'readonly')
       const store = tx.objectStore(storeName)
       const index = store.index(indexName)
       const request = index.getAll(value)
-      request.onsuccess = () => resolve(request.result)
+      request.onsuccess = () => {
+        if (window.perfMonitor) {
+          window.perfMonitor.record('db_query', performance.now() - t0)
+        }
+        resolve(request.result)
+      }
       request.onerror = () => reject(request.error)
     })
   }

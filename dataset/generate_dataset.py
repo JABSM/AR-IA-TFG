@@ -12,18 +12,25 @@ import numpy as np
 from pathlib import Path
 from tqdm import tqdm
 from PIL import Image, ImageEnhance, ImageFilter
-Image.MAX_IMAGE_PIXELS = None # Evita limite de PIL
+Image.MAX_IMAGE_PIXELS = None
 import moderngl
 
 # ── Configuracion ─────────────────────────────────────────────────────────────
-IMG_SIZE     = 640       # Definición para evitar saturación memoria en train
-N_ANGLES     = 36        # horizontales cada 10 grados
-N_ELEVATIONS = 3         # -15, 15, 45 grados
-N_AUGMENTED  = 8         # variantes por render
-BBOX_MARGIN  = 0.05
-SPLIT_TRAIN  = 0.70
-SPLIT_VAL    = 0.20
-# SPLIT_TEST  = 0.10 # El resto
+IMG_SIZE      = 640
+
+PITCH_RANGE   = 20
+ROLL_RANGE    = 20
+YAW_RANGE     = 20
+
+N_PITCH       = 3
+N_ROLL        = 3
+N_YAW         = 4
+
+N_AUGMENTED   = 6
+N_BACKGROUNDS = 5        # fondos por render (90% reales, 10% color sólido)
+BBOX_MARGIN   = 0.05
+SPLIT_TRAIN   = 0.70
+SPLIT_VAL     = 0.20
 
 BG_COLORS = [
     (30,  30,  30),
@@ -32,6 +39,33 @@ BG_COLORS = [
     (50,  50,  80),
     (220, 220, 180),
 ]
+
+BG_IMAGES_DIR = Path(__file__).parent / 'raw' / 'backgrounds'
+
+# ── Cache de fondos reales ────────────────────────────────────────────────────
+_bg_cache = []
+
+def load_bg_images():
+    global _bg_cache
+    if _bg_cache:
+        return _bg_cache
+    if not BG_IMAGES_DIR.exists():
+        print(f"  Aviso: carpeta de fondos no encontrada: {BG_IMAGES_DIR}")
+        print(f"  Ejecuta download_backgrounds.py primero.")
+        print(f"  Usando solo fondos de color solido.")
+        return []
+    imgs = list(BG_IMAGES_DIR.glob('*.jpg'))
+    if not imgs:
+        print(f"  Aviso: no hay imagenes JPG en {BG_IMAGES_DIR}")
+        return []
+    for p in imgs:
+        try:
+            img = Image.open(p).convert('RGB').resize((IMG_SIZE, IMG_SIZE), Image.LANCZOS)
+            _bg_cache.append(img)
+        except Exception as e:
+            print(f"  Aviso: no se pudo cargar {p.name} -> {e}")
+    print(f"  Fondos reales cargados: {len(_bg_cache)} imagenes")
+    return _bg_cache
 
 # ── Shaders GLSL ──────────────────────────────────────────────────────────────
 VERTEX_SHADER = """
@@ -96,13 +130,11 @@ def parse_ply(ply_path: str):
     print(f"Caras: {n_faces:,}")
     print(f"Textura: {tex_name or 'no encontrada'}")
 
-    # Vertices: x y z nx ny nz = 6 floats = 24 bytes
     v_bytes  = n_vertices * 24
     v_data   = np.frombuffer(data[:v_bytes], dtype=np.float32).reshape(n_vertices, 6)
     vertices = v_data[:, :3]
     normals  = v_data[:, 3:6]
 
-    # Caras: 1B (n=3) + 3*int32 + 1B (n=6) + 6*float = 38 bytes
     faces    = np.zeros((n_faces, 3), dtype=np.int32)
     face_uvs = np.zeros((n_faces, 3, 2), dtype=np.float32)
 
@@ -117,7 +149,7 @@ def parse_ply(ply_path: str):
 
     return vertices, normals, faces, face_uvs, tex_name
 
-# ── Baking UV x cara -> colores x vertice ─────────────────────────────────
+# ── Proyección UV -> vertex colors ────────────────────────────────────────────────
 def bake_vertex_colors(vertices, faces, face_uvs, texture: Image.Image) -> np.ndarray:
     tex_arr = np.array(texture.convert('RGB'), dtype=np.float32)
     th, tw  = tex_arr.shape[:2]
@@ -162,7 +194,7 @@ def look_at(eye, target, up):
         [    0,      0,     0,              1 ]
     ], dtype=np.float32)
 
-# ── Preparar buffers para GPU ──────────────────────────────────────────────────────
+# ── Preparar buffers para GPU ─────────────────────────────────────────────────
 def prepare_buffers(ctx, vertices, normals, faces, vertex_colors):
     centroid = vertices.mean(axis=0)
     verts    = (vertices - centroid).astype(np.float32)
@@ -227,52 +259,53 @@ def compute_yolo_bbox(rgba, margin=BBOX_MARGIN):
     return ((cmin+cmax)/2/w, (rmin+rmax)/2/h, bw, bh)
 
 # ── Compositar sobre fondo ────────────────────────────────────────────────────
-def composite_on_background(rgba, bg_color):
+def composite_on_background(rgba, bg):
+    """
+    Compone el render RGBA sobre un fondo.
+    bg puede ser:
+      - tuple (R,G,B): color solido (10% de los casos)
+      - PIL.Image    : imagen real 640x640 (90% de los casos)
+    La mascara usa luminancia para preservar el antialiasing de bordes.
+    """
     rgb   = rgba[:,:,:3].astype(np.float32)
-    bg    = np.full((IMG_SIZE, IMG_SIZE, 3), bg_color, dtype=np.float32)
     luma  = 0.299*rgb[:,:,0] + 0.587*rgb[:,:,1] + 0.114*rgb[:,:,2]
     alpha = np.clip(luma / 8.0, 0.0, 1.0)[:,:,np.newaxis]
-    return (rgb * alpha + bg * (1.0 - alpha)).astype(np.uint8)
 
-# ── Augmentation x8 ──────────────────────────────────────────────────────────
+    if isinstance(bg, tuple):
+        bg_arr = np.full((IMG_SIZE, IMG_SIZE, 3), bg, dtype=np.float32)
+    else:
+        bg_arr = np.array(bg, dtype=np.float32)
+
+    return (rgb * alpha + bg_arr * (1.0 - alpha)).astype(np.uint8)
+
+def pick_background(bg_images: list) -> object:
+    """90% fondo real, 10% color solido. Si no hay reales, usa siempre color."""
+    if bg_images and random.random() < 0.90:
+        return random.choice(bg_images)
+    return random.choice(BG_COLORS)
+
+# ── Augmentation ──────────────────────────────────────────────────────────────
 def augment_image(img: Image.Image, idx: int) -> Image.Image:
     if idx == 0:
-        # Original sin cambios
         return img
     elif idx == 1:
-        # Brillo aleatorio
         return ImageEnhance.Brightness(img).enhance(np.random.uniform(0.7, 1.3))
     elif idx == 2:
-        # Contraste aleatorio
         return ImageEnhance.Contrast(img).enhance(np.random.uniform(0.8, 1.4))
     elif idx == 3:
-        # Blur gaussiano leve
         return img.filter(ImageFilter.GaussianBlur(radius=np.random.uniform(0.5, 1.5)))
     elif idx == 4:
-        # Ruido gaussiano
         arr = np.array(img).astype(np.float32)
         return Image.fromarray(np.clip(arr + np.random.normal(0, 8, arr.shape), 0, 255).astype(np.uint8))
     elif idx == 5:
-        # Flip horizontal con bbox ajustado en el caller
         return img.transpose(Image.FLIP_LEFT_RIGHT)
-    elif idx == 6:
-        # Rotacion leve -8 a +8 grados
-        angle = np.random.uniform(-8, 8)
-        return img.rotate(angle, resample=Image.BILINEAR, fillcolor=(0, 0, 0))
-    elif idx == 7:
-        # HSV shift: matiz + saturacion
-        arr  = np.array(img.convert('HSV'), dtype=np.float32)
-        arr[:,:,0] = (arr[:,:,0] + np.random.uniform(-15, 15)) % 256
-        arr[:,:,1] = np.clip(arr[:,:,1] * np.random.uniform(0.8, 1.2), 0, 255)
-        return Image.fromarray(arr.astype(np.uint8), mode='HSV').convert('RGB')
     return img
 
 def adjust_bbox_for_flip(bbox):
-    """Ajusta x_center para flip horizontal"""
     x_center, y_center, bw, bh = bbox
     return (1.0 - x_center, y_center, bw, bh)
 
-# ── Guardar imagen + label en cada split ──────────────────────────────────
+# ── Guardar imagen + label ────────────────────────────────────────────────────
 def save_sample(output_path, split, filename, img, bbox, class_id):
     img_dir   = output_path / split / 'images'
     label_dir = output_path / split / 'labels'
@@ -284,20 +317,24 @@ def save_sample(output_path, split, filename, img, bbox, class_id):
 
 # ── Pipeline principal ────────────────────────────────────────────────────────
 def generate_dataset(ply_path, component_name, class_id, output_dir,
-                     n_angles=N_ANGLES, n_elevations=N_ELEVATIONS, n_augmented=N_AUGMENTED):
+                     n_pitch=N_PITCH, n_roll=N_ROLL, n_yaw=N_YAW,
+                     n_augmented=N_AUGMENTED):
 
     output_path = Path(output_dir)
-    
-    # Informe, debug fallos primeros códigos
-    total_renders = n_angles * n_elevations
-    total_imgs    = total_renders * len(BG_COLORS) * n_augmented
+
+    # Cargar fondos reales una sola vez al inicio
+    bg_images = load_bg_images()
+
+    total_renders = n_pitch * n_roll * n_yaw
+    total_imgs    = total_renders * N_BACKGROUNDS * n_augmented
     print(f"\n{'#'*40}")
-    print(f"Componente: {component_name}")
-    print(f"Class ID: {class_id}")
-    print(f"Renders: {n_angles} angulos x {n_elevations} elevaciones = {total_renders}")
-    print(f"Por render: {len(BG_COLORS)} fondos x {n_augmented} aug = {len(BG_COLORS)*n_augmented}")
-    print(f"Total imgs: ~{total_imgs}")
-    print(f"Split: {int(SPLIT_TRAIN*100)}/{int(SPLIT_VAL*100)}/{int((1-SPLIT_TRAIN-SPLIT_VAL)*100)}")
+    print(f"Componente : {component_name}")
+    print(f"Class ID   : {class_id}")
+    print(f"Poses      : {n_pitch}x{n_roll}x{n_yaw} = {total_renders}")
+    print(f"Por render : {N_BACKGROUNDS} fondos x {n_augmented} aug = {N_BACKGROUNDS*n_augmented}")
+    print(f"Total imgs : ~{total_imgs}")
+    print(f"Fondos     : {len(bg_images)} reales + {len(BG_COLORS)} colores (90/10)")
+    print(f"Split      : {int(SPLIT_TRAIN*100)}/{int(SPLIT_VAL*100)}/{int((1-SPLIT_TRAIN-SPLIT_VAL)*100)}")
     print(f"{'#'*40}")
 
     # 1. Parsear PLY
@@ -316,14 +353,14 @@ def generate_dataset(ply_path, component_name, class_id, output_dir,
         texture = Image.open(tex_path).convert('RGB')
         print(texture.size)
     else:
-        print(f"Sin textura se usará gris base")
+        print(f"Sin textura, se usara gris base")
         texture = None
 
-    # 3. Baking UV -> vertex colors
+    # 3. Proyección UV -> vertex colors
     if texture:
-        print(f"Baking UV -> vertex colors (~30s)...")
+        print(f"Proyección UV -> vertex colors, puede tardar unos segundos...")
         vertex_colors = bake_vertex_colors(vertices, faces, face_uvs, texture)
-        print(f"Baking completado")
+        print(f"Proyección completada")
     else:
         vertex_colors = np.full((len(vertices), 3), 0.75, dtype=np.float32)
 
@@ -339,46 +376,50 @@ def generate_dataset(ply_path, component_name, class_id, output_dir,
     vao = ctx.vertex_array(prog, [(vbo, '3f 3f 3f', 'in_position', 'in_color', 'in_normal')], ibo)
     print(f"OpenGL listo")
 
-    # 5. Renderizado + split aleatorio
-    elevations  = [-15, 15, 45][:n_elevations]
-    azimuths    = np.linspace(0, 360, n_angles, endpoint=False)
-    img_count   = {'train': 0, 'val': 0, 'test': 0}
+    # 5. Renderizado con perturbaciones alrededor de la vista frontal
+    pitches = np.linspace(-PITCH_RANGE, PITCH_RANGE, n_pitch)
+    rolls   = np.linspace(-ROLL_RANGE,  ROLL_RANGE,  n_roll)
+    yaws    = np.linspace(-YAW_RANGE,   YAW_RANGE,   n_yaw)
+
+    all_samples = []
     skipped     = 0
     debug_saved = False
 
-    all_samples = []  # acumular para shuffle antes del split
-
     pbar = tqdm(total=total_renders, desc="  Renderizando")
 
-    for elevation in elevations:
-        for azimuth in azimuths:
-            rgba = render_view(ctx, fbo, prog, vao, azimuth, elevation)
+    for pitch in pitches:
+        for roll in rolls:
+            for yaw in yaws:
+                rgba = render_view(ctx, fbo, prog, vao,
+                                   azimuth_deg=yaw, elevation_deg=pitch)
 
-            if not debug_saved:
-                debug_dir = output_path / 'train' / 'images'
-                debug_dir.mkdir(parents=True, exist_ok=True)
-                Image.fromarray(rgba).save(debug_dir / 'DEBUG_first_render.png')
-                luma_max = (0.299*rgba[:,:,0].astype(float)
-                          + 0.587*rgba[:,:,1].astype(float)
-                          + 0.114*rgba[:,:,2].astype(float)).max()
-                print(f"\n  DEBUG: rgb_max={rgba[:,:,:3].max()}  luma_max={luma_max:.1f}")
-                debug_saved = True
+                if not debug_saved:
+                    debug_dir = output_path / 'train' / 'images'
+                    debug_dir.mkdir(parents=True, exist_ok=True)
+                    Image.fromarray(rgba).save(debug_dir / 'DEBUG_first_render.png')
+                    luma_max = (0.299*rgba[:,:,0].astype(float)
+                              + 0.587*rgba[:,:,1].astype(float)
+                              + 0.114*rgba[:,:,2].astype(float)).max()
+                    print(f"\n  DEBUG: rgb_max={rgba[:,:,:3].max()}  luma_max={luma_max:.1f}")
+                    debug_saved = True
 
-            bbox = compute_yolo_bbox(rgba)
-            if bbox is None:
-                skipped += 1
+                bbox = compute_yolo_bbox(rgba)
+                if bbox is None:
+                    skipped += 1
+                    pbar.update(1)
+                    continue
+
+                for _ in range(N_BACKGROUNDS):
+                    bg      = pick_background(bg_images)
+                    img_rgb = composite_on_background(rgba, bg)
+                    pil_img = Image.fromarray(img_rgb)
+
+                    for aug_idx in range(n_augmented):
+                        aug_img  = augment_image(pil_img, aug_idx)
+                        aug_bbox = adjust_bbox_for_flip(bbox) if aug_idx == 5 else bbox
+                        all_samples.append((aug_img, aug_bbox))
+
                 pbar.update(1)
-                continue
-
-            for bg_color in BG_COLORS:
-                img_rgb = composite_on_background(rgba, bg_color)
-                pil_img = Image.fromarray(img_rgb)
-                for aug_idx in range(n_augmented):
-                    aug_img  = augment_image(pil_img, aug_idx)
-                    aug_bbox = adjust_bbox_for_flip(bbox) if aug_idx == 5 else bbox
-                    all_samples.append((aug_img, aug_bbox))
-
-            pbar.update(1)
 
     pbar.close()
     vao.release(); vbo.release(); ibo.release(); ctx.release()
@@ -386,7 +427,7 @@ def generate_dataset(ply_path, component_name, class_id, output_dir,
     # 6. Shuffle y split
     print(f"Distribuyendo en train/val/test...")
     random.shuffle(all_samples)
-    n      = len(all_samples)
+    n       = len(all_samples)
     n_train = int(n * SPLIT_TRAIN)
     n_val   = int(n * SPLIT_VAL)
 
@@ -396,18 +437,19 @@ def generate_dataset(ply_path, component_name, class_id, output_dir,
         [('test',  s) for s in all_samples[n_train+n_val:]]
     )
 
+    img_count = {'train': 0, 'val': 0, 'test': 0}
     for i, (split, (img, bbox)) in enumerate(splits):
         filename = f"{component_name}_{i:05d}"
         save_sample(output_path, split, filename, img, bbox, class_id)
         img_count[split] += 1
 
     print(f"\nImagenes generadas:")
-    print(f"train: {img_count['train']:,}")
-    print(f"val: {img_count['val']:,}")
-    print(f"test: {img_count['test']:,}")
-    print(f"total: {sum(img_count.values()):,}")
-    print(f"Angulos descartados: {skipped}")
-    print(f"Salida: {output_path}")
+    print(f"  train : {img_count['train']:,}")
+    print(f"  val   : {img_count['val']:,}")
+    print(f"  test  : {img_count['test']:,}")
+    print(f"  total : {sum(img_count.values()):,}")
+    print(f"  Poses descartadas: {skipped}")
+    print(f"  Salida: {output_path}")
     return sum(img_count.values())
 
 # ── Generar dataset.yaml ──────────────────────────────────────────────────────
@@ -432,18 +474,25 @@ names: {json.dumps(classes, ensure_ascii=False)}
 # ── CLI ───────────────────────────────────────────────────────────────────────
 def main():
     parser = argparse.ArgumentParser(description='AR-IA Dataset Generator')
-    parser.add_argument('--ply',        required=True)
-    parser.add_argument('--name',       required=True)
-    parser.add_argument('--class_id',   type=int, required=True)
-    parser.add_argument('--output',     default='../dataset')
-    parser.add_argument('--angles',     type=int, default=N_ANGLES)
-    parser.add_argument('--elevations', type=int, default=N_ELEVATIONS)
-    parser.add_argument('--augmented',  type=int, default=N_AUGMENTED)
+    parser.add_argument('--ply',       required=True)
+    parser.add_argument('--name',      required=True)
+    parser.add_argument('--class_id',  type=int, required=True)
+    parser.add_argument('--output',    default='../dataset')
+    parser.add_argument('--pitch',     type=int, default=N_PITCH)
+    parser.add_argument('--roll',      type=int, default=N_ROLL)
+    parser.add_argument('--yaw',       type=int, default=N_YAW)
+    parser.add_argument('--augmented', type=int, default=N_AUGMENTED)
     args = parser.parse_args()
+
     generate_dataset(
-        ply_path=args.ply, component_name=args.name, class_id=args.class_id,
-        output_dir=args.output, n_angles=args.angles,
-        n_elevations=args.elevations, n_augmented=args.augmented
+        ply_path=args.ply,
+        component_name=args.name,
+        class_id=args.class_id,
+        output_dir=args.output,
+        n_pitch=args.pitch,
+        n_roll=args.roll,
+        n_yaw=args.yaw,
+        n_augmented=args.augmented,
     )
 
 if __name__ == '__main__':

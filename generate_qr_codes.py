@@ -1,6 +1,7 @@
 # AR-IA
 # Generador de códigos QR imprimibles para cada componente
 # Los QR son el sistema de fallback cuando YOLO no supera el umbral de confianza >70%
+# O cuando habilitamos en boton de QR para acceder a la información, provisional
 # Formato QR: "AR-IA:<componentId>"  ej: "AR-IA:deposito-frenos"
 # Uso:
 #   Generar todos los QR:
@@ -70,10 +71,15 @@ def generate_qr_sticker(component_id: str, label: str, sticker_mm: int) -> Image
 
     # ── Generar QR ────────────────────────────────────────────────────────────
     qr = qrcode.QRCode(
-        version            = 2,    # versión 2 = 25x25 módulos
+        version            = None,  # auto: versión mínima que quepa el dato
         error_correction   = qrcode.constants.ERROR_CORRECT_H,  # 30% corrección de errores
-        box_size           = 10,
-        border             = 2,
+        # box_size: píxeles por módulo QR
+        # Con impresoras de baja calidad, módulos más grandes = más fácil de leer
+        # A 300 DPI y 35mm sticker: box_size=20 produce módulos de ~2mm físicos
+        box_size           = 20,
+        # border: módulos de zona vacia alrededor del QR (mínimo recomendado = 4)
+        # Zona más amplia ayuda a la cámara a detectar los bordes del código
+        border             = 4,
     )
     qr.add_data(f"{QR_PREFIX}{component_id}")
     qr.make(fit=True)

@@ -11,7 +11,7 @@ export class CameraModule {
 
   async init() {
     try {
-      // Solicitar acceso a la cámara para AR con el móvil
+      // Solicita acceso a la cámara para AR con el móvil
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'environment', // cámara...
